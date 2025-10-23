@@ -1,0 +1,3770 @@
+  </div>
+  <!-- Bus 2 Live Data (ThingSpeak) -->
+  <div id="bus2LiveData" style="max-width:800px;margin:24px auto 0 auto;background:#fff;padding:16px 24px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.08);font-family:Inter,sans-serif;">
+        <h3 style="margin-top:0;color:#16a34a;"><i class="fas fa-bus"></i> Bus 2 Live Data</h3>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+          <div style="flex:1;min-width:220px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:12px 14px;">
+            <div style="font-size:12px;color:#64748b;font-weight:600;margin-bottom:6px;">Latitude</div>
+            <div id="bus2LatText" style="font-size:20px;color:#0f172a;font-weight:700;">--</div>
+          </div>
+          <div style="flex:1;min-width:220px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:12px 14px;">
+            <div style="font-size:12px;color:#64748b;font-weight:600;margin-bottom:6px;">Longitude</div>
+            <div id="bus2LngText" style="font-size:20px;color:#0f172a;font-weight:700;">--</div>
+          </div>
+          <div style="flex:1;min-width:220px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:12px 14px;">
+            <div style="font-size:12px;color:#64748b;font-weight:600;margin-bottom:6px;">Field2 (raw)</div>
+            <div id="bus2Field2RawText" style="font-size:14px;color:#334155;font-weight:600;word-break:break-word;">--</div>
+          </div>
+          <div style="flex:1;min-width:220px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:12px 14px;">
+            <div style="font-size:12px;color:#64748b;font-weight:600;margin-bottom:6px;">Last Update</div>
+            <div id="bus2CreatedAtText" style="font-size:14px;color:#334155;font-weight:600;">--</div>
+          </div>
+        </div>
+  </div>
+
+  <!-- ThingSpeak Data Display for All Buses -->
+  <div id="thingspeakDataContainer" style="max-width:800px;margin:24px auto 0 auto;background:#fff;padding:16px 24px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.08);font-family:Inter,sans-serif;">
+        <h3 style="margin-top:0;color:#007bff;"><i class="fas fa-database"></i> All Buses Latest Data (ThingSpeak)</h3>
+        <table id="thingspeakDataTable" style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f5f5f5;">
+              <th style="padding:8px;border:1px solid #eee;">Bus</th>
+              <th style="padding:8px;border:1px solid #eee;">Entry ID</th>
+              <th style="padding:8px;border:1px solid #eee;">Latitude</th>
+              <th style="padding:8px;border:1px solid #eee;">Longitude</th>
+              <th style="padding:8px;border:1px solid #eee;">Message</th>
+              <th style="padding:8px;border:1px solid #eee;">Created At</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="6" style="text-align:center;">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+<script>
+// ---------------- ThingSpeak API for bus2 ----------------
+const thingSpeakChannelID = 3127943;
+const thingSpeakReadAPIKey = "LL6TQEIBJNF6G201";
+const thingSpeakResults = 1; // Only latest entry needed
+const thingSpeakApiUrl = `https://api.thingspeak.com/channels/${thingSpeakChannelID}/feeds.json?api_key=${thingSpeakReadAPIKey}&results=${thingSpeakResults}`;
+
+// ---------------- ThingSpeak API configurations for all buses ----------------
+// Bus 1 configuration (you'll need to replace with actual channel ID and API key)
+const thingSpeakChannelID_Bus1 = 3127943; // Replace with actual channel ID for Bus 1
+const thingSpeakReadAPIKey_Bus1 = "LL6TQEIBJNF6G201"; // Replace with actual API key for Bus 1
+const thingSpeakApiUrl_Bus1 = `https://api.thingspeak.com/channels/${thingSpeakChannelID_Bus1}/feeds.json?api_key=${thingSpeakReadAPIKey_Bus1}&results=1`;
+
+// Bus 2 configuration (existing)
+const thingSpeakChannelID_Bus2 = 3127943;
+const thingSpeakReadAPIKey_Bus2 = "LL6TQEIBJNF6G201";
+const thingSpeakApiUrl_Bus2 = `https://api.thingspeak.com/channels/${thingSpeakChannelID_Bus2}/feeds.json?api_key=${thingSpeakReadAPIKey_Bus2}&results=1`;
+
+// Bus 3 configuration (you'll need to replace with actual channel ID and API key)
+const thingSpeakChannelID_Bus3 = 3127943; // Replace with actual channel ID for Bus 3
+const thingSpeakReadAPIKey_Bus3 = "LL6TQEIBJNF6G201"; // Replace with actual API key for Bus 3
+const thingSpeakApiUrl_Bus3 = `https://api.thingspeak.com/channels/${thingSpeakChannelID_Bus3}/feeds.json?api_key=${thingSpeakReadAPIKey_Bus3}&results=1`;
+
+// Store latest data for each bus
+let latestBusData = {
+  bus1: null,
+  bus2: null,
+  bus3: null
+};
+
+// Helper: parse lat/lng from ThingSpeak feed
+// Supports either combined field1 as "lat,lng" OR separate field1 (lat) and field2 (lng)
+function parseLatLngFromFeed(feed) {
+  if (!feed) return null;
+  let lat = NaN, lng = NaN;
+  if (typeof feed.field1 === 'string' && feed.field1.includes(',')) {
+    // Allow formats: "lat,lng" or "lat,lng,message"
+    const parts = feed.field1.split(',');
+    if (parts.length >= 2) {
+      lat = parseFloat(parts[0]);
+      // Guard against message appended via another delimiter (e.g., "lng|msg")
+      const lngStr = parts[1].split('|')[0];
+      const lngNum = parseFloat(lngStr);
+      if (!Number.isNaN(lngNum)) {
+        lng = lngNum;
+      }
+    }
+  } else if (typeof feed.field2 === 'string' && feed.field2.includes(',')) {
+    // Support Bus2 combined in field2: "lat,lng" or "lat,lng,message"
+    const parts = feed.field2.split(',');
+    if (parts.length >= 2) {
+      lat = parseFloat(parts[0]);
+      const lngStr = parts[1].split('|')[0];
+      const lngNum = parseFloat(lngStr);
+      if (!Number.isNaN(lngNum)) {
+        lng = lngNum;
+      }
+    }
+  } else {
+    if (feed.field1 !== undefined) lat = parseFloat(feed.field1);
+    if (feed.field2 !== undefined) lng = parseFloat(feed.field2);
+  }
+  if (!isNaN(lat) && !isNaN(lng)) {
+    return { lat, lng };
+  }
+  return null;
+}
+
+// Extract message from field1/field2 if present: expects "lat,lng,message"
+// Fallback to field3 if neither combined field contains a message
+function parseMessageFromFeed(feed) {
+  if (!feed) return null;
+  if (typeof feed.field1 === 'string' && feed.field1.includes(',')) {
+    const parts = feed.field1.split(',');
+    if (parts.length >= 3) {
+      const msg = parts.slice(2).join(',').trim();
+      if (msg.length) return msg;
+    }
+  }
+  if (typeof feed.field2 === 'string' && feed.field2.includes(',')) {
+    const parts = feed.field2.split(',');
+    if (parts.length >= 3) {
+      const msg = parts.slice(2).join(',').trim();
+      if (msg.length) return msg;
+    }
+  }
+  if (typeof feed.field3 === 'string' && feed.field3.trim().length) {
+    return feed.field3.trim();
+  }
+  return null;
+}
+
+async function fetchBus1Location() {
+  try {
+    const response = await fetch(thingSpeakApiUrl_Bus1);
+    const data = await response.json();
+    if (data.feeds && data.feeds.length > 0) {
+      const feed = data.feeds[0];
+      const coords = parseLatLngFromFeed(feed);
+      if (coords) {
+        updateBus('bus1', coords.lat, coords.lng);
+      }
+      // Store latest data
+      latestBusData.bus1 = feed;
+      // Update table display
+      updateThingSpeakDataTable();
+      // Update bus status
+      updateBusStatus('bus1', 'active');
+    }
+  } catch (error) {
+    console.error("Error fetching ThingSpeak data for bus1:", error);
+    updateBusStatus('bus1', 'inactive');
+  }
+}
+
+async function fetchBus2Location() {
+  try {
+    const response = await fetch(thingSpeakApiUrl_Bus2);
+    const data = await response.json();
+    if (data.feeds && data.feeds.length > 0) {
+      const feed = data.feeds[0];
+      console.log('Bus2 ThingSpeak raw feed:', feed); // Debug log
+      const coords = parseLatLngFromFeed(feed);
+      console.log('Bus2 parsed coords:', coords); // Debug log
+      if (coords) {
+        updateBus('bus2', coords.lat, coords.lng);
+        updateBus2Banner(coords.lat, coords.lng);
+        updateBus2Section(coords.lat, coords.lng, feed.created_at || null, (typeof feed.field2 === 'string' ? feed.field2 : null));
+      } else {
+        updateBus2Section(null, null, feed.created_at || null, (typeof feed.field2 === 'string' ? feed.field2 : null));
+      }
+      // Store latest data
+      latestBusData.bus2 = feed;
+      // Update table display
+      updateThingSpeakDataTable();
+      // Update bus status
+      updateBusStatus('bus2', 'active');
+    }
+  } catch (error) {
+    console.error("Error fetching ThingSpeak data for bus2:", error);
+    // Update table display
+    updateThingSpeakDataTable();
+    updateBusStatus('bus2', 'inactive');
+  }
+}
+
+// Update Bus 2 dedicated section values
+function updateBus2Section(lat, lng, createdAt, field2Raw) {
+  const latEl = document.getElementById('bus2LatText');
+  const lngEl = document.getElementById('bus2LngText');
+  const timeEl = document.getElementById('bus2CreatedAtText');
+  const rawEl = document.getElementById('bus2Field2RawText');
+  if (latEl) latEl.textContent = (typeof lat === 'number' && !isNaN(lat)) ? lat.toFixed(6) : '--';
+  if (lngEl) lngEl.textContent = (typeof lng === 'number' && !isNaN(lng)) ? lng.toFixed(6) : '--';
+  if (timeEl) timeEl.textContent = createdAt ? createdAt : '--';
+  if (rawEl) rawEl.textContent = (typeof field2Raw === 'string' && field2Raw.length) ? field2Raw : '--';
+}
+
+async function fetchBus3Location() {
+  try {
+    const response = await fetch(thingSpeakApiUrl_Bus3);
+    const data = await response.json();
+    if (data.feeds && data.feeds.length > 0) {
+      const feed = data.feeds[0];
+      const coords = parseLatLngFromFeed(feed);
+      if (coords) {
+        updateBus('bus3', coords.lat, coords.lng);
+      }
+      // Store latest data
+      latestBusData.bus3 = feed;
+      // Update table display
+      updateThingSpeakDataTable();
+      // Update bus status
+      updateBusStatus('bus3', 'active');
+    }
+  } catch (error) {
+    console.error("Error fetching ThingSpeak data for bus3:", error);
+    updateBusStatus('bus3', 'inactive');
+  }
+}
+
+function updateThingSpeakDataTable() {
+  const tbody = document.querySelector("#thingspeakDataTable tbody");
+  if (!tbody) return;
+  
+  // Collect all available data
+  const allFeeds = [];
+  if (latestBusData.bus1) allFeeds.push({...latestBusData.bus1, bus: 'Bus 1'});
+  if (latestBusData.bus2) allFeeds.push({...latestBusData.bus2, bus: 'Bus 2'});
+  if (latestBusData.bus3) allFeeds.push({...latestBusData.bus3, bus: 'Bus 3'});
+  
+  if (allFeeds.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No data</td></tr>';
+    return;
+  }
+  
+  tbody.innerHTML = '';
+  allFeeds.forEach(feed => {
+    const row = document.createElement("tr");
+    let latDisp = '--';
+    let lngDisp = '--';
+    const coords = parseLatLngFromFeed(feed);
+    if (coords) {
+      latDisp = coords.lat.toFixed(6);
+      lngDisp = coords.lng.toFixed(6);
+    }
+  const parsedMsg = parseMessageFromFeed(feed);
+  const msgDisp = parsedMsg ? parsedMsg : '--';
+    row.innerHTML = `
+      <td style="padding:8px;border:1px solid #eee;">${feed.bus}</td>
+      <td style="padding:8px;border:1px solid #eee;">${feed.entry_id || '--'}</td>
+      <td style="padding:8px;border:1px solid #eee;">${latDisp}</td>
+      <td style="padding:8px;border:1px solid #eee;">${lngDisp}</td>
+      <td style="padding:8px;border:1px solid #eee;">${msgDisp}</td>
+      <td style="padding:8px;border:1px solid #eee;">${feed.created_at || '--'}</td>
+    `;
+    tbody.appendChild(row);
+  });
+}
+
+// Update live banner for Bus 2 lat/lng
+function updateBus2Banner(lat, lng) {
+  const banner = document.getElementById('liveLatLngBanner');
+  const latEl = document.getElementById('bannerLat');
+  const lngEl = document.getElementById('bannerLng');
+  if (!banner || !latEl || !lngEl) return;
+  
+  // Ensure lat and lng are valid numbers
+  if (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng)) {
+    latEl.textContent = lat.toFixed(6);
+    lngEl.textContent = lng.toFixed(6);
+    banner.style.display = 'block';
+  } else {
+    latEl.textContent = '--';
+    lngEl.textContent = '--';
+  }
+}
+
+// Function to fetch all bus locations
+async function fetchAllBusLocations() {
+  // Fetch data for all buses concurrently
+  await Promise.all([
+    fetchBus1Location(),
+    fetchBus2Location(),
+    fetchBus3Location()
+  ]);
+}
+
+// Function to update bus status indicators
+function updateBusStatus(busId, status) {
+  const statusElement = document.getElementById(`${busId}Status`);
+  if (statusElement) {
+    if (status === 'active') {
+      statusElement.textContent = 'Active';
+      statusElement.className = 'status active';
+    } else {
+      statusElement.textContent = 'Inactive';
+      statusElement.className = 'status inactive';
+    }
+  }
+}
+
+// Start polling for all buses after DOM is loaded
+window.addEventListener('DOMContentLoaded', () => {
+  fetchAllBusLocations();
+  setInterval(fetchAllBusLocations, 15000);
+});
+</script>
+</script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UIU Shuttle Live Tracker</title>
+<script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+<link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet" />
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+<script>
+
+// ---------------- App State ----------------
+let isAuthenticated = false;
+let map = null;
+const buses = { bus1: null, bus2: null, bus3: null };
+const busCoords = { bus1: null, bus2: null, bus3: null };
+const busLastUpdate = { bus1: null, bus2: null, bus3: null };
+let currentBus = 'bus1';
+const ACCESS_PASSWORD = '12345679';
+let firebaseListeners = [];
+
+// User GPS tracking
+let userLocation = null;
+let userMarker = null;
+let watchId = null;
+let gpsPermissionGranted = false;
+
+// Route visualization
+let activeRoutes = new Set();
+let routeLayers = new Map();
+let selectedBuses = new Set();
+let routeOptions = {
+  showUserRoutes: false,
+  showCampusRoutes: false
+};
+
+// Real-time update intervals
+const UPDATE_INTERVAL = 1000; // 1 second
+const CONNECTION_CHECK_INTERVAL = 5000; // 5 seconds
+let updateTimer = null;
+let connectionTimer = null;
+
+// UIU Campus coordinates (real UIU location)
+const UIU_CAMPUS_COORDS = [90.450000, 23.797500]; // Longitude, Latitude
+
+// Average speed in different traffic conditions (km/h)
+const TRAFFIC_SPEEDS = {
+  normal: 25,     // Normal traffic
+  heavy: 15,      // Heavy traffic (rush hours)
+  light: 35       // Light traffic
+};
+
+// Function to get current traffic condition based on time
+function getCurrentTrafficCondition() {
+  const hour = new Date().getHours();
+  
+  // Rush hours: 8-10 AM and 5-8 PM
+  if ((hour >= 8 && hour <= 10) || (hour >= 17 && hour <= 20)) {
+    return 'heavy';
+  }
+  // Light traffic: 10 PM to 6 AM
+  else if (hour >= 22 || hour <= 6) {
+    return 'light';
+  }
+  // Normal traffic: other times
+  else {
+    return 'normal';
+  }
+}
+
+// Function to calculate distance between two points (Haversine formula)
+function calculateDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371; // Earth's radius in kilometers
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = 
+    Math.sin(dLat/2) * Math.sin(dLat/2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+    Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  const distance = R * c; // Distance in kilometers
+  return distance;
+}
+
+// Function to calculate ETA to UIU campus
+function calculateETA(busLat, busLng) {
+  const distance = calculateDistance(busLat, busLng, UIU_CAMPUS_COORDS[1], UIU_CAMPUS_COORDS[0]);
+  const trafficCondition = getCurrentTrafficCondition();
+  const speed = TRAFFIC_SPEEDS[trafficCondition];
+  
+  const timeInHours = distance / speed;
+  const timeInMinutes = Math.round(timeInHours * 60);
+  
+  return {
+    distance: distance,
+    timeMinutes: timeInMinutes,
+    trafficCondition: trafficCondition
+  };
+}
+
+// Function to format ETA display
+function formatETA(timeMinutes) {
+  if (timeMinutes < 1) {
+    return 'Arriving soon';
+  } else if (timeMinutes < 60) {
+    return `${timeMinutes} min`;
+  } else {
+    const hours = Math.floor(timeMinutes / 60);
+    const mins = timeMinutes % 60;
+    return `${hours}h ${mins}m`;
+  }
+}
+
+// ---------------- GPS Functions ----------------
+function requestLocationPermission() {
+  if (!navigator.geolocation) {
+    showNotification('Geolocation is not supported by this browser.', 'error');
+    return;
+  }
+
+  showNotification('Requesting location access...', 'success');
+  
+  const options = {
+    enableHighAccuracy: true,
+    maximumAge: 10000, // 10 seconds
+    timeout: 10000 // 10 seconds
+  };
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      gpsPermissionGranted = true;
+      userLocation = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude
+      };
+      
+      showNotification('Location access granted!', 'success');
+      updateUserLocation(position);
+      startLocationTracking();
+      updateGPSButton();
+    },
+    (error) => {
+      handleLocationError(error);
+    },
+    options
+  );
+}
+
+function startLocationTracking() {
+  if (!navigator.geolocation || !gpsPermissionGranted) return;
+
+  // Detect mobile device for optimized settings
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  
+  const options = {
+    enableHighAccuracy: true,
+    maximumAge: isMobile ? 3000 : 5000, // More frequent updates on mobile (3s vs 5s)
+    timeout: isMobile ? 15000 : 10000 // Longer timeout for mobile networks (15s vs 10s)
+  };
+
+  watchId = navigator.geolocation.watchPosition(
+    (position) => {
+      updateUserLocation(position);
+      
+      // Mobile-specific optimizations
+      if (isMobile) {
+        optimizeMobileTracking(position);
+      }
+    },
+    (error) => {
+      console.warn('Location tracking error:', error);
+      
+      // Enhanced mobile error handling
+      if (isMobile) {
+        handleMobileLocationError(error);
+      }
+    },
+    options
+  );
+}
+
+function stopLocationTracking() {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  
+  if (userMarker && map) {
+    userMarker.remove();
+    userMarker = null;
+  }
+  
+  userLocation = null;
+  gpsPermissionGranted = false;
+  updateGPSButton();
+  
+  // Reset user distance displays
+  ['bus1', 'bus2', 'bus3'].forEach(busId => {
+    const userDistanceElement = document.getElementById(`${busId}UserDistance`);
+    if (userDistanceElement) {
+      userDistanceElement.textContent = 'GPS needed';
+      userDistanceElement.style.color = '#666';
+    }
+  });
+  
+  showNotification('Location tracking stopped', 'success');
+}
+
+function updateUserLocation(position) {
+  if (!map) return;
+  
+  const lat = position.coords.latitude;
+  const lng = position.coords.longitude;
+  
+  userLocation = { lat, lng };
+
+  // Update or create user marker
+  if (!userMarker) {
+    const userEl = document.createElement('div');
+    userEl.style.width = '20px';
+    userEl.style.height = '20px';
+    userEl.style.backgroundColor = '#4285f4';
+    userEl.style.borderRadius = '50%';
+    userEl.style.border = '3px solid #ffffff';
+    userEl.style.boxShadow = '0 2px 10px rgba(0,0,0,0.3)';
+    userEl.style.display = 'flex';
+    userEl.style.alignItems = 'center';
+    userEl.style.justifyContent = 'center';
+    userEl.innerHTML = '<i class="fas fa-user" style="color: white; font-size: 8px;"></i>';
+    
+    const popup = new mapboxgl.Popup({ offset: 25 })
+      .setHTML('<div style="text-align: center;"><h4 style="margin: 0; color: #333;"><i class="fas fa-map-marker-alt"></i> Your Location</h4></div>');
+    
+    userMarker = new mapboxgl.Marker(userEl)
+      .setLngLat([lng, lat])
+      .setPopup(popup)
+      .addTo(map);
+  } else {
+    userMarker.setLngLat([lng, lat]);
+  }
+
+  // Update distance calculations for all buses
+  updateDistancesToUser();
+  
+  // Update My Location button visibility
+  updateMyLocationButton();
+  
+  // Update routes if any buses are selected for route visualization
+  if (selectedBuses.size > 0) {
+    updateRouteOptionsVisibility();
+    updateRouteVisualization();
+  }
+}
+
+function updateDistancesToUser() {
+  if (!userLocation) return;
+
+  ['bus1', 'bus2', 'bus3'].forEach(busId => {
+    if (busCoords[busId]) {
+      const busLat = busCoords[busId][1];
+      const busLng = busCoords[busId][0];
+      
+      const distanceToUser = calculateDistance(
+        userLocation.lat, userLocation.lng,
+        busLat, busLng
+      );
+      
+      const userDistanceElement = document.getElementById(`${busId}UserDistance`);
+      if (userDistanceElement) {
+        userDistanceElement.textContent = `${distanceToUser.toFixed(2)} km`;
+        
+        // Color code based on distance
+        if (distanceToUser < 0.5) {
+          userDistanceElement.style.color = '#22c55e'; // Green - very close
+        } else if (distanceToUser < 2) {
+          userDistanceElement.style.color = '#f59e0b'; // Orange - nearby
+        } else {
+          userDistanceElement.style.color = '#ef4444'; // Red - far
+        }
+      }
+    }
+  });
+}
+
+function handleLocationError(error) {
+  let message = 'Unable to get your location. ';
+  
+  switch(error.code) {
+    case error.PERMISSION_DENIED:
+      message += 'Location access was denied. Please enable location services and refresh the page.';
+      break;
+    case error.POSITION_UNAVAILABLE:
+      message += 'Location information is unavailable.';
+      break;
+    case error.TIMEOUT:
+      message += 'Location request timed out.';
+      break;
+    default:
+      message += 'An unknown error occurred.';
+      break;
+  }
+  
+  showNotification(message, 'error');
+}
+
+// Mobile-specific optimization functions
+function optimizeMobileTracking(position) {
+  // Auto-update routes when location changes on mobile
+  if (selectedBuses.size > 0 && (routeOptions.showUserRoutes || routeOptions.showCampusRoutes)) {
+    updateRouteVisualization();
+  }
+  
+  // Mobile battery optimization - reduce accuracy after initial fix
+  const accuracy = position.coords.accuracy;
+  if (accuracy && accuracy < 20) { // Good accuracy achieved
+    setTimeout(() => {
+      adjustMobileTrackingAccuracy();
+    }, 5000);
+  }
+  
+  // Provide mobile guidance notifications
+  provideMobileGuidance();
+}
+
+function handleMobileLocationError(error) {
+  let message = 'Mobile location issue: ';
+  
+  switch(error.code) {
+    case error.PERMISSION_DENIED:
+      message += 'Please enable location in your browser settings.';
+      showMobileLocationGuide();
+      break;
+    case error.POSITION_UNAVAILABLE:
+      message += 'Make sure GPS is enabled and you have a clear view of the sky.';
+      break;
+    case error.TIMEOUT:
+      message += 'Location request took too long. Trying again...';
+      // Auto-retry on mobile with progressive timeout
+      setTimeout(() => {
+        if (!gpsPermissionGranted) {
+          requestLocationPermission();
+        }
+      }, 3000);
+      break;
+    default:
+      message += 'Please check your internet connection and GPS settings.';
+      break;
+  }
+  
+  showNotification(message, 'warning');
+}
+
+function showMobileLocationGuide() {
+  let guide = '';
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    guide = 'iOS: Settings > Privacy & Security > Location Services > Safari > Allow';
+  } else if (/Android/i.test(navigator.userAgent)) {
+    guide = 'Android: Settings > Apps > Browser > Permissions > Location > Allow';
+  }
+  
+  if (guide) {
+    setTimeout(() => showNotification(guide, 'info'), 2000);
+  }
+}
+
+function adjustMobileTrackingAccuracy() {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    
+    // Restart with battery-optimized settings
+    const options = {
+      enableHighAccuracy: false, // Use less battery
+      maximumAge: 10000, // Cache location for 10 seconds
+      timeout: 20000
+    };
+    
+    watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        updateUserLocation(position);
+        optimizeMobileTracking(position);
+      },
+      (error) => {
+        console.warn('Mobile tracking error:', error);
+        // Fallback to high accuracy if needed
+        if (error.code === error.POSITION_UNAVAILABLE) {
+          startLocationTracking(); // Restart with high accuracy
+        }
+      },
+      options
+    );
+  }
+}
+
+function provideMobileGuidance() {
+  if (!userLocation || selectedBuses.size === 0) return;
+  
+  const nearbyBuses = [];
+  selectedBuses.forEach(busId => {
+    if (busCoords[busId]) {
+      const distance = calculateDistance(
+        userLocation.lat, userLocation.lng,
+        busCoords[busId][1], busCoords[busId][0]
+      );
+      
+      if (distance < 1) { // Within 1km
+        const busName = busId.charAt(0).toUpperCase() + busId.slice(1);
+        nearbyBuses.push({ name: busName, distance });
+      }
+    }
+  });
+  
+  if (nearbyBuses.length > 0) {
+    const closest = nearbyBuses.sort((a, b) => a.distance - b.distance)[0];
+    if (closest.distance < 0.2) { // Very close - 200m
+      showNotification(`🚌 ${closest.name} is very close! (${(closest.distance * 1000).toFixed(0)}m)`, 'success');
+    }
+  }
+}
+
+function updateGPSButton() {
+  const gpsButton = document.getElementById('gpsButton');
+  const gpsIcon = document.getElementById('gpsIcon');
+  const gpsText = document.getElementById('gpsText');
+  
+  if (gpsPermissionGranted && userLocation) {
+    gpsButton.classList.add('active');
+    gpsIcon.className = 'fas fa-location-arrow';
+    gpsText.textContent = 'GPS Active';
+    gpsButton.onclick = stopLocationTracking;
+  } else {
+    gpsButton.classList.remove('active');
+    gpsIcon.className = 'fas fa-map-marker-alt';
+    gpsText.textContent = 'Enable GPS';
+    gpsButton.onclick = requestLocationPermission;
+  }
+  
+  // Update My Location button visibility
+  updateMyLocationButton();
+  
+  // Update route option buttons
+  updateRouteOptionButtons();
+}
+
+function updateMyLocationButton() {
+  const myLocationButton = document.getElementById('myLocationButton');
+  
+  if (gpsPermissionGranted && userLocation && map) {
+    myLocationButton.style.display = 'flex';
+  } else {
+    myLocationButton.style.display = 'none';
+  }
+}
+
+function centerOnMyLocation() {
+  if (userLocation && map) {
+    map.flyTo({
+      center: [userLocation.lng, userLocation.lat],
+      zoom: 16,
+      duration: 1500
+    });
+    
+    // Show popup on user marker
+    if (userMarker) {
+      userMarker.getPopup().addTo(map);
+    }
+    
+    showNotification('Centered on your location!', 'success');
+  } else {
+    showNotification('Location not available. Please enable GPS first.', 'error');
+  }
+}
+
+// ---------------- Route Visualization Functions ----------------
+async function getRoute(startCoords, endCoords) {
+  const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${startCoords[0]},${startCoords[1]};${endCoords[0]},${endCoords[1]}?geometries=geojson&access_token=${mapboxgl.accessToken}`;
+  
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    
+    if (data.routes && data.routes.length > 0) {
+      return data.routes[0];
+    }
+    return null;
+  } catch (error) {
+    console.error('Error fetching route:', error);
+    return null;
+  }
+}
+
+async function showRoute(routeId, startCoords, endCoords, color = '#007bff') {
+  if (!map) return;
+  
+  const route = await getRoute(startCoords, endCoords);
+  if (!route) return;
+  
+  // Remove existing route if it exists
+  removeRoute(routeId);
+  
+  // Add route source
+  map.addSource(routeId, {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      properties: {},
+      geometry: route.geometry
+    }
+  });
+  
+  // Add route layer
+  map.addLayer({
+    id: routeId,
+    type: 'line',
+    source: routeId,
+    layout: {
+      'line-join': 'round',
+      'line-cap': 'round'
+    },
+    paint: {
+      'line-color': color,
+      'line-width': 4,
+      'line-opacity': 0.8
+    }
+  });
+  
+  routeLayers.set(routeId, { color, route });
+  activeRoutes.add(routeId);
+}
+
+function removeRoute(routeId) {
+  if (!map) return;
+  
+  if (map.getLayer(routeId)) {
+    map.removeLayer(routeId);
+  }
+  if (map.getSource(routeId)) {
+    map.removeSource(routeId);
+  }
+  
+  routeLayers.delete(routeId);
+  activeRoutes.delete(routeId);
+}
+
+function clearAllRoutes() {
+  activeRoutes.forEach(routeId => {
+    removeRoute(routeId);
+  });
+  activeRoutes.clear();
+  routeLayers.clear();
+}
+
+function toggleBusSelection(busId) {
+  if (selectedBuses.has(busId)) {
+    selectedBuses.delete(busId);
+    updateBusButtonState(busId, false);
+  } else {
+    selectedBuses.add(busId);
+    updateBusButtonState(busId, true);
+  }
+  
+  updateRouteOptionsVisibility();
+  updateRouteVisualization();
+  updateGoogleMapsButton();
+  
+  // Mobile-specific guidance and quick panel
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  if (isMobile) {
+    if (selectedBuses.size > 0) {
+      showMobileQuickPanel();
+    } else {
+      closeMobileQuickPanel();
+    }
+  }
+}
+
+function updateRouteOptionsVisibility() {
+  const routeOptionsDiv = document.getElementById('routeOptions');
+  
+  if (routeOptionsDiv) {
+    if (selectedBuses.size > 0) {
+      routeOptionsDiv.style.display = 'flex';
+      
+      // Mobile-specific styling
+      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      if (isMobile) {
+        routeOptionsDiv.style.flexDirection = 'column';
+        routeOptionsDiv.style.gap = '0.5rem';
+        routeOptionsDiv.style.alignItems = 'stretch';
+      }
+    } else {
+      routeOptionsDiv.style.display = 'none';
+    }
+  }
+  
+  updateRouteOptionButtons();
+}
+
+function updateBusButtonState(busId, isSelected) {
+  const button = document.getElementById(`btn-${busId}`);
+  if (button) {
+    if (isSelected) {
+      button.classList.add('route-selected');
+    } else {
+      button.classList.remove('route-selected');
+    }
+  }
+}
+
+async function updateRouteVisualization() {
+  // Clear existing routes
+  clearAllRoutes();
+  
+  if (selectedBuses.size === 0 || (!routeOptions.showUserRoutes && !routeOptions.showCampusRoutes)) {
+    updateRouteInfo();
+    return;
+  }
+  
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  const selectedBusArray = Array.from(selectedBuses);
+  
+  // Mobile optimization: Limit concurrent route requests
+  const maxConcurrentRoutes = isMobile ? 2 : 4;
+  const routePromises = [];
+  
+  // Show routes for selected buses
+  for (const busId of selectedBusArray) {
+    if (busCoords[busId]) {
+      const busCoord = busCoords[busId];
+      
+      // Route to UIU Campus (if enabled)
+      if (routeOptions.showCampusRoutes) {
+        const campusRoutePromise = showRoute(
+          `${busId}-to-campus`,
+          busCoord,
+          UIU_CAMPUS_COORDS,
+          '#22c55e' // Green for campus routes
+        );
+        routePromises.push(campusRoutePromise);
+      }
+      
+      // Route to user location (if GPS is enabled and option is selected)
+      if (routeOptions.showUserRoutes && userLocation) {
+        const userRoutePromise = showRoute(
+          `${busId}-to-user`,
+          busCoord,
+          [userLocation.lng, userLocation.lat],
+          '#ff6b35' // Orange for user routes
+        );
+        routePromises.push(userRoutePromise);
+      }
+      
+      // Mobile optimization: Process routes in batches
+      if (isMobile && routePromises.length >= maxConcurrentRoutes) {
+        await Promise.all(routePromises.splice(0, maxConcurrentRoutes));
+      }
+    }
+  }
+  
+  // Process remaining routes
+  if (routePromises.length > 0) {
+    await Promise.all(routePromises);
+  }
+  
+  // Update route info display
+  updateRouteInfo();
+  
+  // Mobile-specific: Auto-zoom to fit routes
+  if (isMobile && activeRoutes.size > 0) {
+    setTimeout(() => {
+      fitMapToRoutes();
+    }, 1000);
+  }
+}
+
+function updateRouteInfo() {
+  const routeInfoDiv = document.getElementById('routeInfo');
+  const clearRoutesButton = document.getElementById('clearRoutesButton');
+  
+  if (!routeInfoDiv) return;
+  
+  if (selectedBuses.size === 0 || (!routeOptions.showUserRoutes && !routeOptions.showCampusRoutes)) {
+    routeInfoDiv.style.display = 'none';
+    if (clearRoutesButton) clearRoutesButton.style.display = 'none';
+    return;
+  }
+  
+  routeInfoDiv.style.display = 'block';
+  if (clearRoutesButton) clearRoutesButton.style.display = 'flex';
+  
+  let infoHTML = '<h4><i class="fas fa-route"></i> Active Routes</h4>';
+  
+  selectedBuses.forEach(busId => {
+    const busNumber = busId.replace('bus', '');
+    infoHTML += `
+      <div class="route-item">
+        <strong>Bus ${busNumber}:</strong>
+        <div class="route-legend">
+          ${routeOptions.showCampusRoutes ? `
+            <span class="route-legend-item">
+              <span class="route-color campus-route"></span>
+              To UIU Campus
+            </span>
+          ` : ''}
+          ${routeOptions.showUserRoutes && userLocation ? `
+            <span class="route-legend-item">
+              <span class="route-color user-route"></span>
+              To Your Location
+            </span>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  });
+  
+  routeInfoDiv.innerHTML = infoHTML;
+}
+
+// Mobile-specific map optimization
+function fitMapToRoutes() {
+  if (!map || activeRoutes.size === 0) return;
+  
+  const bounds = new mapboxgl.LngLatBounds();
+  let hasPoints = false;
+  
+  // Add user location if available
+  if (userLocation) {
+    bounds.extend([userLocation.lng, userLocation.lat]);
+    hasPoints = true;
+  }
+  
+  // Add bus locations
+  selectedBuses.forEach(busId => {
+    if (busCoords[busId]) {
+      bounds.extend(busCoords[busId]);
+      hasPoints = true;
+    }
+  });
+  
+  // Add UIU campus if showing campus routes
+  if (routeOptions.showCampusRoutes) {
+    bounds.extend(UIU_CAMPUS_COORDS);
+    hasPoints = true;
+  }
+  
+  if (hasPoints) {
+    map.fitBounds(bounds, {
+      padding: { top: 50, bottom: 50, left: 50, right: 50 },
+      maxZoom: 15,
+      duration: 1500
+    });
+  }
+}
+
+function clearAllRoutesAndSelection() {
+  // Clear all routes
+  clearAllRoutes();
+  
+  // Clear selected buses
+  selectedBuses.clear();
+  
+  // Reset route options
+  routeOptions.showUserRoutes = false;
+  routeOptions.showCampusRoutes = false;
+  
+  // Update button states
+  document.querySelectorAll('.bus-btn').forEach(btn => {
+    btn.classList.remove('route-selected');
+  });
+  
+  // Update route option buttons
+  updateRouteOptionButtons();
+  
+  // Update route info
+  updateRouteInfo();
+  
+  // Update route options visibility
+  updateRouteOptionsVisibility();
+  
+  // Update Google Maps button visibility
+  updateGoogleMapsButton();
+  
+  // Update mobile buttons
+  updateMobileBusButtons();
+  
+  showNotification('All routes cleared!', 'success');
+}
+
+function toggleUserRoutes() {
+  // Check if GPS is available for user routes
+  if (!gpsPermissionGranted || !userLocation) {
+    showNotification('Please enable GPS first to show routes to your location', 'warning');
+    return;
+  }
+  
+  routeOptions.showUserRoutes = !routeOptions.showUserRoutes;
+  updateRouteOptionButtons();
+  updateRouteVisualization();
+  
+  // Update mobile quick panel
+  updateMobileQuickPanelButtons();
+  
+  // Update mobile route buttons
+  updateMobileRouteButtons();
+  
+  // Mobile-specific feedback
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  if (isMobile && routeOptions.showUserRoutes) {
+    showNotification('📍 Showing routes to your location', 'success');
+  }
+}
+
+function toggleCampusRoutes() {
+  routeOptions.showCampusRoutes = !routeOptions.showCampusRoutes;
+  updateRouteOptionButtons();
+  updateRouteVisualization();
+  
+  // Update mobile quick panel
+  updateMobileQuickPanelButtons();
+  
+  // Update mobile route buttons
+  updateMobileRouteButtons();
+  
+  // Mobile-specific feedback
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  if (isMobile && routeOptions.showCampusRoutes) {
+    showNotification('🏫 Showing routes to UIU Campus', 'success');
+  }
+}
+
+function updateRouteOptionButtons() {
+  const userRouteBtn = document.getElementById('userRouteButton');
+  const campusRouteBtn = document.getElementById('campusRouteButton');
+  
+  if (userRouteBtn) {
+    if (routeOptions.showUserRoutes) {
+      userRouteBtn.classList.add('active');
+    } else {
+      userRouteBtn.classList.remove('active');
+    }
+    
+    // Enable/disable based on GPS availability
+    if (gpsPermissionGranted && userLocation) {
+      userRouteBtn.disabled = false;
+      userRouteBtn.style.opacity = '1';
+      userRouteBtn.style.cursor = 'pointer';
+      userRouteBtn.title = 'Toggle routes to your location';
+    } else {
+      userRouteBtn.disabled = true;
+      userRouteBtn.style.opacity = '0.5';
+      userRouteBtn.style.cursor = 'not-allowed';
+      userRouteBtn.title = 'Enable GPS to show routes to your location';
+      routeOptions.showUserRoutes = false;
+      userRouteBtn.classList.remove('active');
+    }
+    
+    // Mobile-specific enhancements
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    if (isMobile) {
+      userRouteBtn.style.minHeight = '50px';
+      userRouteBtn.style.fontSize = '1rem';
+    }
+  }
+  
+  if (campusRouteBtn) {
+    if (routeOptions.showCampusRoutes) {
+      campusRouteBtn.classList.add('active');
+    } else {
+      campusRouteBtn.classList.remove('active');
+    }
+    
+    campusRouteBtn.title = 'Toggle routes to UIU Campus';
+    
+    // Mobile-specific enhancements
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    if (isMobile) {
+      campusRouteBtn.style.minHeight = '50px';
+      campusRouteBtn.style.fontSize = '1rem';
+    }
+  }
+}
+
+// Function to get traffic condition color
+function getTrafficColor(condition) {
+  switch(condition) {
+    case 'light': return '#22c55e'; // Green
+    case 'normal': return '#f59e0b'; // Orange
+    case 'heavy': return '#ef4444'; // Red
+    default: return '#6b7280'; // Gray
+  }
+}
+
+// ---------------- Authentication Functions ----------------
+function showPasswordModal() {
+  document.getElementById('passwordModal').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('passwordModal').style.display = 'none';
+}
+
+function checkPassword() {
+  const password = document.getElementById('passwordInput').value;
+  
+  if (password === ACCESS_PASSWORD) {
+    isAuthenticated = true;
+    closeModal();
+    updateUI();
+    showNotification('Access granted! Welcome to UIU Shuttle Tracker.', 'success');
+  } else {
+    showNotification('Incorrect password. Please try again.', 'error');
+    document.getElementById('passwordInput').value = '';
+  }
+}
+
+function logout() {
+  isAuthenticated = false;
+  updateUI();
+  showNotification('Logged out successfully!', 'success');
+}
+
+function showNotification(message, type) {
+  const notification = document.createElement('div');
+  notification.className = `notification ${type}`;
+  
+  // Mobile-specific enhancements
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  
+  if (isMobile) {
+    // Better formatting for mobile notifications
+    notification.innerHTML = message.replace(/\n/g, '<br>');
+    notification.style.maxWidth = '90vw';
+    notification.style.fontSize = '0.9rem';
+    notification.style.padding = '12px 16px';
+    notification.style.borderRadius = '12px';
+    notification.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.25)';
+    
+    // Add haptic feedback for mobile (if supported)
+    if (navigator.vibrate) {
+      if (type === 'error') navigator.vibrate([100, 50, 100]);
+      else if (type === 'success') navigator.vibrate(50);
+    }
+  } else {
+    notification.textContent = message;
+  }
+  
+  document.body.appendChild(notification);
+  
+  // Longer display time for mobile (harder to read while moving)
+  const displayTime = isMobile ? 4000 : 3000;
+  
+  setTimeout(() => {
+    notification.remove();
+  }, displayTime);
+}
+
+// ---------------- Mapbox setup ----------------
+function initializeMap() {
+  mapboxgl.accessToken = "pk.eyJ1IjoibWFoaW51cG9sIiwiYSI6ImNtZnc5ZW90bzA2a2Yya3IzMTRzb2hvZ3oifQ.RwT2428XFaonTdFSsk2ZWg";
+  map = new mapboxgl.Map({
+    container: 'map',
+    style: 'mapbox://styles/mapbox/streets-v12',
+    zoom: 15,
+    center: [90.450000, 23.797500] // Real UIU campus coordinates
+  });
+  map.on('load', () => { map.resize(); });
+  
+  // Add UIU campus marker
+  addCampusMarker();
+}
+
+// Function to add UIU campus marker
+function addCampusMarker() {
+  const campusMarker = document.createElement('div');
+  campusMarker.style.width = '30px';
+  campusMarker.style.height = '30px';
+  campusMarker.style.backgroundColor = '#22c55e';
+  campusMarker.style.borderRadius = '50%';
+  campusMarker.style.border = '3px solid #ffffff';
+  campusMarker.style.boxShadow = '0 2px 10px rgba(0,0,0,0.3)';
+  campusMarker.style.display = 'flex';
+  campusMarker.style.alignItems = 'center';
+  campusMarker.style.justifyContent = 'center';
+  campusMarker.innerHTML = '<i class="fas fa-university" style="color: white; font-size: 12px;"></i>';
+  
+  new mapboxgl.Marker(campusMarker)
+    .setLngLat(UIU_CAMPUS_COORDS)
+    .setPopup(new mapboxgl.Popup({ offset: 25 })
+    .setHTML('<h4 style="margin: 0; color: #333;"><i class="fas fa-university"></i> UIU Campus</h4><p style="margin: 5px 0 0 0; color: #666; font-size: 0.9rem;">United International University</p>'))
+    .addTo(map);
+}
+
+// ---------------- Bus tracking functions ----------------
+const busIcon = 'https://w7.pngwing.com/pngs/689/459/png-transparent-bus-computer-icons-transport-bus-school-bus-public-transport-transport-thumbnail.png';
+
+function updateBus(busId, lat, lng) {
+  if (!map) return;
+  const latOk = typeof lat === 'number' && !isNaN(lat);
+  const lngOk = typeof lng === 'number' && !isNaN(lng);
+  if (!latOk || !lngOk) return;
+
+  busCoords[busId] = [lng, lat];
+
+  if (!buses[busId]) {
+    const el = document.createElement('div');
+    el.style.backgroundImage = `url(${busIcon})`;
+    el.style.width = '40px';
+    el.style.height = '40px';
+    el.style.backgroundSize = 'cover';
+    el.style.borderRadius = '50%';
+    el.style.border = '3px solid #007bff';
+    
+    // Create popup with real-time information
+    const popup = new mapboxgl.Popup({ offset: 25 })
+      .setHTML(createBusPopupContent(busId, lat, lng));
+    
+    buses[busId] = new mapboxgl.Marker(el)
+      .setLngLat([lng, lat])
+      .setPopup(popup)
+      .addTo(map);
+  } else {
+    buses[busId].setLngLat([lng, lat]);
+    
+    // Update popup content with new location data
+    const popup = buses[busId].getPopup();
+    if (popup) {
+      popup.setHTML(createBusPopupContent(busId, lat, lng));
+    }
+  }
+
+  if (currentBus === busId) {
+    map.setCenter([lng, lat]);
+  }
+  
+  updateBusInfo(busId, lat, lng);
+  
+  // Update routes if this bus is selected for route visualization
+  if (selectedBuses.has(busId)) {
+    updateRouteVisualization();
+  }
+}
+
+// Function to create popup content for bus markers
+function createBusPopupContent(busId, lat, lng) {
+  const etaData = calculateETA(lat, lng);
+  const busNumber = busId.replace('bus', '');
+  
+  let userDistanceHtml = '';
+  if (userLocation) {
+    const distanceToUser = calculateDistance(userLocation.lat, userLocation.lng, lat, lng);
+    let distanceColor = '#6b7280';
+    if (distanceToUser < 0.5) distanceColor = '#22c55e';
+    else if (distanceToUser < 2) distanceColor = '#f59e0b';
+    else distanceColor = '#ef4444';
+    
+    userDistanceHtml = `
+      <div style="margin: 8px 0; font-size: 0.9rem;">
+        <strong>Distance from you:</strong> 
+        <span style="color: ${distanceColor}; font-weight: bold;">
+          ${distanceToUser.toFixed(2)} km
+        </span>
+      </div>
+    `;
+  }
+  
+  return `
+    <div style="text-align: center; min-width: 200px;">
+      <h4 style="margin: 0 0 10px 0; color: #333;">
+        <i class="fas fa-bus"></i> Bus ${busNumber}
+      </h4>
+      <div style="margin: 8px 0;">
+        <strong>ETA to UIU:</strong><br>
+        <span style="font-size: 1.1rem; color: ${getTrafficColor(etaData.trafficCondition)}; font-weight: bold;">
+          ${formatETA(etaData.timeMinutes)}
+        </span>
+      </div>
+      <div style="margin: 8px 0; font-size: 0.9rem; color: #666;">
+        <strong>Distance to UIU:</strong> ${etaData.distance.toFixed(1)} km
+      </div>
+      ${userDistanceHtml}
+      <div style="margin: 8px 0; font-size: 0.9rem;">
+        <strong>Traffic:</strong> 
+        <span style="color: ${getTrafficColor(etaData.trafficCondition)}; font-weight: bold;">
+          ${etaData.trafficCondition.charAt(0).toUpperCase() + etaData.trafficCondition.slice(1)}
+        </span>
+      </div>
+      <div style="margin: 8px 0; font-size: 0.8rem; color: #888;">
+        Last updated: ${new Date().toLocaleTimeString()}
+      </div>
+    </div>
+  `;
+}
+
+function updateBusInfo(busId, lat, lng) {
+  const statusElement = document.getElementById(`${busId}Status`);
+  const coordsElement = document.getElementById(`${busId}Coords`);
+  const etaElement = document.getElementById(`${busId}ETA`);
+  const distanceElement = document.getElementById(`${busId}Distance`);
+  const trafficElement = document.getElementById(`${busId}Traffic`);
+  
+  if (statusElement && coordsElement) {
+    statusElement.textContent = 'Active';
+    statusElement.className = 'status active';
+    coordsElement.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    
+    // Calculate ETA to UIU campus
+    const etaData = calculateETA(lat, lng);
+    
+    if (etaElement) {
+      etaElement.textContent = formatETA(etaData.timeMinutes);
+      etaElement.style.color = getTrafficColor(etaData.trafficCondition);
+    }
+    
+    if (distanceElement) {
+      distanceElement.textContent = `${etaData.distance.toFixed(1)} km`;
+    }
+    
+    if (trafficElement) {
+      trafficElement.textContent = etaData.trafficCondition.charAt(0).toUpperCase() + etaData.trafficCondition.slice(1);
+      trafficElement.style.color = getTrafficColor(etaData.trafficCondition);
+      trafficElement.style.fontWeight = 'bold';
+    }
+  }
+}
+
+function selectBus(busId) {
+  currentBus = busId;
+  document.querySelectorAll('.bus-btn').forEach(btn => btn.classList.remove('active'));
+  document.getElementById(`btn-${busId}`).classList.add('active');
+
+  if (busCoords[busId] && map) {
+    map.setCenter(busCoords[busId]);
+  }
+}
+
+function selectBusForRoute(busId, event) {
+  event.stopPropagation(); // Prevent the regular bus selection
+  toggleBusSelection(busId);
+}
+
+// ---------------- UI Update Function ----------------
+function updateUI() {
+  const authSection = document.getElementById('authSection');
+  const mapContainer = document.getElementById('mapContainer');
+  const appFooter = document.getElementById('appFooter');
+  
+  if (isAuthenticated) {
+    authSection.style.display = 'none';
+    mapContainer.style.display = 'block';
+    if (appFooter) appFooter.style.display = 'block';
+    
+    // Initialize map and Firebase listeners
+    if (!map) {
+      initializeMap();
+      
+  // Data listeners will be added here (ThingSpeak for bus2)
+    }
+  } else {
+    authSection.style.display = 'block';
+    mapContainer.style.display = 'none';
+    if (appFooter) appFooter.style.display = 'none';
+  }
+}
+
+// Mobile Bus Selection for Routes
+function selectMobileBusForRoute(busId) {
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  if (!isMobile) return;
+  
+  // Toggle bus selection
+  if (selectedBuses.has(busId)) {
+    selectedBuses.delete(busId);
+  } else {
+    selectedBuses.add(busId);
+  }
+  
+  // Update mobile bus button states
+  updateMobileBusButtons();
+  
+  // Show/hide route options based on selection
+  const mobileRouteOptions = document.getElementById('mobileRouteOptions');
+  if (mobileRouteOptions) {
+    if (selectedBuses.size > 0) {
+      mobileRouteOptions.style.display = 'block';
+      updateMobileRouteButtons();
+    } else {
+      mobileRouteOptions.style.display = 'none';
+      // Clear all routes if no buses selected
+      clearAllRoutesAndSelection();
+    }
+  }
+  
+  // Update desktop buttons as well for consistency
+  updateBusButtonState(busId, selectedBuses.has(busId));
+  
+  // Update route visualization if any route option is active
+  if (routeOptions.showUserRoutes || routeOptions.showCampusRoutes) {
+    updateRouteVisualization();
+  }
+  
+  // Update route options visibility
+  updateRouteOptionsVisibility();
+  
+  // Update Google Maps button visibility
+  updateGoogleMapsButton();
+}
+
+function updateMobileBusButtons() {
+  ['bus1', 'bus2', 'bus3'].forEach(busId => {
+    const btn = document.getElementById(`mobile${busId.charAt(0).toUpperCase() + busId.slice(1)}Btn`);
+    if (btn) {
+      if (selectedBuses.has(busId)) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    }
+  });
+}
+
+function updateMobileRouteButtons() {
+  const mobileUserBtn = document.getElementById('mobileUserRouteBtn');
+  const mobileCampusBtn = document.getElementById('mobileCampusRouteBtn');
+  
+  if (mobileUserBtn) {
+    mobileUserBtn.disabled = !gpsPermissionGranted || !userLocation;
+    mobileUserBtn.classList.toggle('active', routeOptions.showUserRoutes);
+    
+    if (mobileUserBtn.disabled) {
+      mobileUserBtn.title = 'Enable GPS to show routes to your location';
+    } else {
+      mobileUserBtn.title = 'Toggle routes to your location';
+    }
+  }
+  
+  if (mobileCampusBtn) {
+    mobileCampusBtn.classList.toggle('active', routeOptions.showCampusRoutes);
+    mobileCampusBtn.title = 'Toggle routes to UIU Campus';
+  }
+}
+
+// Google Maps Integration
+function openInGoogleMaps() {
+  // Check if any bus is selected
+  if (selectedBuses.size === 0) {
+    showNotification('Please select a bus first', 'warning');
+    return;
+  }
+  
+  // Get the first selected bus (or you can modify to handle multiple)
+  const selectedBusId = Array.from(selectedBuses)[0];
+  const busCoord = busCoords[selectedBusId];
+  
+  if (!busCoord) {
+    showNotification('Bus location not available', 'error');
+    return;
+  }
+  
+  const [lng, lat] = busCoord;
+  
+  // Create Google Maps URL
+  // Format: https://www.google.com/maps/search/?api=1&query=LAT,LNG
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+  
+  // Open in new tab
+  window.open(googleMapsUrl, '_blank');
+  
+  // Show notification
+  const busName = selectedBusId.replace('bus', 'Bus ');
+  showNotification(`Opening ${busName} location in Google Maps`, 'success');
+}
+
+// Update Google Maps button visibility
+function updateGoogleMapsButton() {
+  const googleMapsBtn = document.getElementById('googleMapsButton');
+  const mobileGoogleMapsBtn = document.getElementById('mobileGoogleMapsBtn');
+  
+  const shouldShow = selectedBuses.size > 0;
+  
+  // Update desktop button
+  if (googleMapsBtn) {
+    googleMapsBtn.style.display = shouldShow ? 'flex' : 'none';
+  }
+  
+  // Mobile button is already in the route options, no need to toggle
+  // It will show/hide with the mobileRouteOptions container
+}
+
+// Mobile Quick Panel Functions
+function showMobileQuickPanel() {
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  if (!isMobile) return;
+  
+  const panel = document.getElementById('mobileQuickPanel');
+  if (panel && selectedBuses.size > 0) {
+    panel.style.display = 'block';
+    setTimeout(() => {
+      panel.classList.add('show');
+    }, 100);
+    
+    updateMobileQuickPanelButtons();
+  }
+}
+
+function closeMobileQuickPanel() {
+  const panel = document.getElementById('mobileQuickPanel');
+  if (panel) {
+    panel.classList.remove('show');
+    setTimeout(() => {
+      panel.style.display = 'none';
+    }, 300);
+  }
+}
+
+function updateMobileQuickPanelButtons() {
+  const quickUserBtn = document.getElementById('quickUserRouteBtn');
+  const quickCampusBtn = document.getElementById('quickCampusRouteBtn');
+  
+  if (quickUserBtn) {
+    quickUserBtn.disabled = !gpsPermissionGranted || !userLocation;
+    quickUserBtn.classList.toggle('active', routeOptions.showUserRoutes);
+    
+    if (quickUserBtn.disabled) {
+      quickUserBtn.title = 'Enable GPS to show routes to your location';
+    } else {
+      quickUserBtn.title = 'Toggle routes to your location';
+    }
+  }
+  
+  if (quickCampusBtn) {
+    quickCampusBtn.classList.toggle('active', routeOptions.showCampusRoutes);
+    quickCampusBtn.title = 'Toggle routes to UIU Campus';
+  }
+}
+
+// Scroll to top function
+function scrollToTop() {
+  window.scrollTo({
+    top: 0,
+    behavior: 'smooth'
+  });
+}
+
+// Make functions global
+window.selectMobileBusForRoute = selectMobileBusForRoute;
+window.updateMobileBusButtons = updateMobileBusButtons;
+window.updateMobileRouteButtons = updateMobileRouteButtons;
+window.scrollToTop = scrollToTop;
+window.showPasswordModal = showPasswordModal;
+window.closeModal = closeModal;
+window.checkPassword = checkPassword;
+window.logout = logout;
+window.selectBus = selectBus;
+window.selectBusForRoute = selectBusForRoute;
+window.requestLocationPermission = requestLocationPermission;
+window.stopLocationTracking = stopLocationTracking;
+window.centerOnMyLocation = centerOnMyLocation;
+window.clearAllRoutesAndSelection = clearAllRoutesAndSelection;
+window.toggleUserRoutes = toggleUserRoutes;
+window.toggleCampusRoutes = toggleCampusRoutes;
+window.closeMobileQuickPanel = closeMobileQuickPanel;
+window.openInGoogleMaps = openInGoogleMaps;
+
+// Initialize on page load
+window.onload = () => {
+  updateUI();
+  updateGPSButton();
+  
+  // Initialize route info
+  setTimeout(() => {
+    updateRouteInfo();
+  }, 1000);
+  
+  // Close modal when clicking outside
+  window.onclick = (event) => {
+    const passwordModal = document.getElementById('passwordModal');
+    
+    if (event.target === passwordModal) {
+      closeModal();
+    }
+  };
+  
+  // Enter key support for password input
+  document.getElementById('passwordInput').addEventListener('keypress', function(event) {
+    if (event.key === 'Enter') {
+      checkPassword();
+    }
+  });
+  
+  // Mobile-specific initialization
+  initializeMobileOptimizations();
+};
+
+// Initialize mobile-specific features
+function initializeMobileOptimizations() {
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  
+  if (!isMobile) return;
+  
+  // Mobile tracking guidance every 30 seconds
+  setInterval(() => {
+    if (gpsPermissionGranted && userLocation && selectedBuses.size > 0) {
+      provideMobileGuidance();
+    }
+  }, 30000);
+  
+  // Battery optimization - reduce update frequency after 5 minutes
+  setTimeout(() => {
+    if (watchId !== null) {
+      adjustMobileTrackingAccuracy();
+    }
+  }, 300000); // 5 minutes
+  
+  // Mobile-specific event listeners
+  document.addEventListener('visibilitychange', handleMobileVisibilityChange);
+  
+  // Enhanced touch handling for route options buttons
+  initializeMobileTouchHandling();
+  
+  // Optimize map for mobile
+  if (map) {
+    map.on('load', optimizeMapForMobile);
+  }
+}
+
+function initializeMobileTouchHandling() {
+  // Enhanced touch handling for route option buttons
+  const routeButtons = ['userRouteButton', 'campusRouteButton'];
+  
+  routeButtons.forEach(buttonId => {
+    const button = document.getElementById(buttonId);
+    if (button) {
+      // Add touch feedback
+      button.addEventListener('touchstart', (e) => {
+        if (!button.disabled) {
+          button.style.transform = 'scale(0.95)';
+          button.style.transition = 'transform 0.1s ease';
+        }
+      }, { passive: true });
+      
+      button.addEventListener('touchend', (e) => {
+        if (!button.disabled) {
+          button.style.transform = 'scale(1)';
+          // Add haptic feedback if supported
+          if (navigator.vibrate) {
+            navigator.vibrate(50);
+          }
+        }
+      }, { passive: true });
+      
+      // Prevent double-tap zoom on buttons
+      button.addEventListener('touchend', (e) => {
+        e.preventDefault();
+      });
+    }
+  });
+  
+  // Enhanced feedback for disabled buttons
+  const userRouteBtn = document.getElementById('userRouteButton');
+  if (userRouteBtn) {
+    userRouteBtn.addEventListener('click', (e) => {
+      if (userRouteBtn.disabled) {
+        e.preventDefault();
+        showNotification('📍 Please enable GPS first to show routes to your location', 'warning');
+      }
+    });
+  }
+}
+
+function handleMobileVisibilityChange() {
+  if (document.visibilityState === 'hidden') {
+    // App went to background - reduce tracking frequency
+    if (watchId !== null) {
+      adjustMobileTrackingAccuracy();
+    }
+  } else if (document.visibilityState === 'visible') {
+    // App came back to foreground - resume normal tracking
+    if (gpsPermissionGranted && watchId === null) {
+      startLocationTracking();
+    }
+  }
+}
+
+function optimizeMapForMobile() {
+  // Disable map rotation for easier mobile use
+  map.dragRotate.disable();
+  map.keyboard.disable();
+  
+  // Add mobile-friendly controls
+  map.addControl(new mapboxgl.NavigationControl({
+    showCompass: false,
+    showZoom: true
+  }), 'bottom-right');
+}
+
+</script>
+
+<style>
+/* Global Styles */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: linear-gradient(135deg, #ffb366 0%, #ff9533 100%);
+  min-height: 100vh;
+  color: #333;
+}
+
+/* Navigation Bar */
+.navbar {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 1rem 2rem;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.1);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #ffb366;
+}
+
+.logo-img {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #ffb366;
+  box-shadow: 0 2px 10px rgba(255, 179, 102, 0.3);
+}
+
+.logo i {
+  font-size: 2rem;
+}
+
+#authButtons {
+  display: flex;
+  gap: 1rem;
+}
+
+.btn {
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #ffb366, #ff9533);
+  color: white;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(255, 179, 102, 0.3);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: #ffb366;
+  border: 2px solid #ffb366;
+}
+
+.btn-secondary:hover {
+  background: #ffb366;
+  color: white;
+}
+
+/* User Profile */
+#userProfile {
+  position: relative;
+  display: none;
+}
+
+.profile-btn {
+  background: rgba(255, 179, 102, 0.1);
+  border: 2px solid #ffb366;
+  color: #ffb366;
+  padding: 10px 15px;
+  border-radius: 25px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.3s ease;
+}
+
+.profile-btn:hover {
+  background: #ffb366;
+  color: white;
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+  padding: 1rem;
+  min-width: 200px;
+  display: none;
+  margin-top: 10px;
+}
+
+.profile-dropdown::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  right: 20px;
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 8px solid white;
+}
+
+/* Main Container */
+.main-container {
+  margin-top: 80px;
+  padding: 2rem;
+  max-width: 1400px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Welcome Section */
+.welcome-section {
+  text-align: center;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-radius: 20px;
+  padding: 3rem 2rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+}
+
+.welcome-section h1 {
+  font-size: 2.5rem;
+  color: #333;
+  margin-bottom: 1rem;
+  font-weight: 700;
+}
+
+.welcome-section p {
+  font-size: 1.1rem;
+  color: #666;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+/* Map Container */
+#mapContainer {
+  display: none;
+}
+
+.map-section {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-radius: 20px;
+  padding: 2rem;
+  margin-bottom: 2rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+}
+
+.map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.map-title {
+  font-size: 1.8rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.map-controls {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bus-controls {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.gps-controls {
+  display: flex;
+  gap: 1rem;
+}
+
+.bus-btn {
+  padding: 12px 20px;
+  border: 2px solid #e0e0e0;
+  border-radius: 25px;
+  background: white;
+  color: #666;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bus-btn:hover {
+  border-color: #ffb366;
+  color: #ffb366;
+  transform: translateY(-2px);
+}
+
+.bus-btn.active {
+  background: linear-gradient(135deg, #ffb366, #ff9533);
+  color: white;
+  border-color: transparent;
+}
+
+.bus-btn.route-selected {
+  border-color: #ff6b35 !important;
+  box-shadow: 0 0 0 2px rgba(255, 107, 53, 0.3);
+}
+
+.route-toggle {
+  margin-left: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8rem;
+}
+
+.route-toggle:hover {
+  background: rgba(0, 0, 0, 0.2);
+  transform: scale(1.1);
+}
+
+.bus-btn.route-selected .route-toggle {
+  background: rgba(255, 107, 53, 0.8);
+  color: white;
+}
+
+/* GPS Button Styles */
+.gps-btn {
+  padding: 12px 20px;
+  border: 2px solid #4285f4;
+  border-radius: 25px;
+  background: white;
+  color: #4285f4;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.gps-btn:hover {
+  background: #4285f4;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(66, 133, 244, 0.3);
+}
+
+.gps-btn.active {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: white;
+  border-color: #22c55e;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(34, 197, 94, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+}
+
+/* My Location Button Styles */
+.my-location-btn {
+  padding: 12px 20px;
+  border: 2px solid #ff6b35;
+  border-radius: 25px;
+  background: white;
+  color: #ff6b35;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.my-location-btn:hover {
+  background: #ff6b35;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(255, 107, 53, 0.3);
+}
+
+.my-location-btn:active {
+  transform: scale(0.98);
+}
+
+/* Clear Routes Button Styles */
+.clear-routes-btn {
+  padding: 12px 20px;
+  border: 2px solid #ef4444;
+  border-radius: 25px;
+  background: white;
+  color: #ef4444;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.clear-routes-btn:hover {
+  background: #ef4444;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(239, 68, 68, 0.3);
+}
+
+.clear-routes-btn:active {
+  transform: scale(0.98);
+}
+
+/* Google Maps Button Styles */
+.google-maps-btn {
+  padding: 12px 20px;
+  border: 2px solid #4285f4;
+  border-radius: 25px;
+  background: white;
+  color: #4285f4;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.google-maps-btn:hover {
+  background: #4285f4;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(66, 133, 244, 0.3);
+}
+
+.google-maps-btn:active {
+  transform: scale(0.98);
+}
+
+.google-maps-mobile-btn {
+  width: 100%;
+  background: rgba(66, 133, 244, 0.2) !important;
+  border-color: rgba(66, 133, 244, 0.4) !important;
+  color: white !important;
+}
+
+.google-maps-mobile-btn:hover {
+  background: rgba(66, 133, 244, 0.4) !important;
+}
+
+.google-maps-mobile-btn.active {
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: #4285f4 !important;
+}
+
+/* Route Options Styles */
+.route-options {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 10px 15px;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 15px;
+  border: 1px solid #e0e0e0;
+  margin-top: 10px;
+}
+
+.route-options-label {
+  font-weight: 600;
+  color: #333;
+  font-size: 0.9rem;
+}
+
+.route-option-btn {
+  padding: 8px 16px;
+  border: 2px solid #e0e0e0;
+  border-radius: 20px;
+  background: white;
+  color: #666;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.route-option-btn:hover:not(:disabled) {
+  border-color: #ffb366;
+  color: #ffb366;
+  transform: translateY(-1px);
+}
+
+.route-option-btn.active {
+  background: linear-gradient(135deg, #ffb366, #ff9533);
+  color: white;
+  border-color: transparent;
+}
+
+.route-option-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.route-option-btn:disabled:hover {
+  transform: none;
+}
+
+/* Route Information Panel */
+.route-info-panel {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 1rem;
+  box-shadow: 0 5px 25px rgba(0, 0, 0, 0.2);
+  max-width: 300px;
+  z-index: 100;
+}
+
+.route-info-panel h4 {
+  margin: 0 0 10px 0;
+  color: #333;
+  font-size: 1rem;
+}
+
+.route-item {
+  margin-bottom: 10px;
+}
+
+.route-item:last-child {
+  margin-bottom: 0;
+}
+
+.route-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.route-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.route-color {
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.route-color.campus-route {
+  background: #22c55e;
+}
+
+.route-color.user-route {
+  background: #ff6b35;
+}
+
+#map {
+  width: 100%;
+  height: 500px;
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 5px 25px rgba(0, 0, 0, 0.1);
+}
+
+/* Bus Details Section */
+.bus-details {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border-radius: 20px;
+  padding: 2rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+}
+
+.details-header {
+  font-size: 1.8rem;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bus-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  gap: 2rem;
+}
+
+/* Bus Section Container */
+.bus-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Bus Header Card */
+.bus-header-card {
+  background: linear-gradient(135deg, #ffb366, #ff9533);
+  border-radius: 15px;
+  padding: 1.5rem;
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 5px 20px rgba(102, 126, 234, 0.3);
+  transition: all 0.3s ease;
+}
+
+.bus-header-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+}
+
+.bus-header-card h3 {
+  margin: 0;
+  font-size: 1.3rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Individual Info Cards */
+.info-card {
+  background: white;
+  border-radius: 12px;
+  padding: 1.2rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  cursor: pointer;
+}
+
+.info-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
+  border-color: rgba(102, 126, 234, 0.2);
+}
+
+.card-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  flex-shrink: 0;
+}
+
+.card-content {
+  flex: 1;
+}
+
+.card-content h4 {
+  margin: 0 0 0.5rem 0;
+  font-size: 1rem;
+  color: #333;
+  font-weight: 600;
+}
+
+/* ETA Card */
+.eta-card .card-icon {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: white;
+}
+
+.eta-value {
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #22c55e;
+  margin-bottom: 0.3rem;
+}
+
+.eta-details {
+  font-size: 0.85rem;
+  color: #666;
+}
+
+/* Distance Card */
+.distance-card .card-icon {
+  background: linear-gradient(135deg, #ff6b35, #f56500);
+  color: white;
+}
+
+.distance-value {
+  font-size: 1.2rem;
+  font-weight: bold;
+  color: #ff6b35;
+  margin-bottom: 0.3rem;
+}
+
+.distance-note {
+  font-size: 0.8rem;
+  color: #888;
+  font-style: italic;
+}
+
+/* Location Card */
+.location-card .card-icon {
+  background: linear-gradient(135deg, #4285f4, #1976d2);
+  color: white;
+}
+
+/* Route Card */
+.route-card .card-icon {
+  background: linear-gradient(135deg, #ffb366, #ff9533);
+  color: white;
+}
+
+.route-info {
+  font-size: 1rem;
+  color: #333;
+  font-weight: 500;
+  margin-bottom: 0.5rem;
+}
+
+.capacity-info {
+  font-size: 0.9rem;
+  color: #666;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status {
+  padding: 6px 16px;
+  border-radius: 25px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  border: 2px solid;
+}
+
+.status.active {
+  background: rgba(34, 197, 94, 0.2);
+  color: #22c55e;
+  border-color: #22c55e;
+}
+
+.status.inactive {
+  background: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.coords {
+  font-family: 'Courier New', monospace;
+  background: rgba(66, 133, 244, 0.1);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  color: #4285f4;
+  font-weight: 500;
+  border: 1px solid rgba(66, 133, 244, 0.2);
+}
+
+/* ETA Styles */
+.eta-display {
+  background: linear-gradient(135deg, #ffb366, #ff9533);
+  color: white;
+  padding: 8px 12px;
+  border-radius: 20px;
+  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 0.5rem;
+}
+
+.traffic-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+/* Modals */
+.modal {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(5px);
+  z-index: 2000;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.modal-content {
+  background: white;
+  border-radius: 20px;
+  padding: 2rem;
+  max-width: 400px;
+  width: 100%;
+  position: relative;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  animation: modalSlideIn 0.3s ease-out;
+}
+
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-30px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.close {
+  position: absolute;
+  top: 15px;
+  right: 20px;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #999;
+  transition: color 0.3s ease;
+}
+
+.close:hover {
+  color: #333;
+}
+
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.form-group input {
+  width: 100%;
+  padding: 12px 16px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 1rem;
+  transition: border-color 0.3s ease;
+}
+
+.form-group input:focus {
+  outline: none;
+  border-color: #ffb366;
+}
+
+/* Notifications */
+.notification {
+  position: fixed;
+  top: 100px;
+  right: 20px;
+  padding: 15px 20px;
+  border-radius: 8px;
+  color: white;
+  font-weight: 600;
+  z-index: 3000;
+  animation: slideIn 0.3s ease-out;
+}
+
+.notification.success {
+  background: #22c55e;
+}
+
+.notification.error {
+  background: #ef4444;
+}
+
+.notification.warning {
+  background: #f59e0b;
+}
+
+.notification.info {
+  background: #3b82f6;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Hide mobile quick panel on desktop */
+.mobile-quick-panel {
+  display: none !important;
+}
+
+/* Footer Styles */
+.app-footer {
+  background: linear-gradient(135deg, #2c3e50, #34495e);
+  color: white;
+  padding: 3rem 2rem 1rem;
+  margin-top: 4rem;
+}
+
+.footer-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.footer-section h4 {
+  color: #ffb366;
+  margin-bottom: 1rem;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.footer-section p {
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+
+.footer-links {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.footer-links li {
+  margin-bottom: 0.75rem;
+}
+
+.footer-links a {
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: none;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+}
+
+.footer-links a:hover {
+  color: #ffb366;
+  padding-left: 0.5rem;
+}
+
+.btn-logout {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 25px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+}
+
+.btn-logout:hover {
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(239, 68, 68, 0.3);
+}
+
+.btn-logout:active {
+  transform: scale(0.98);
+}
+
+.footer-bottom {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-top: 2rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  text-align: center;
+}
+
+.footer-bottom p {
+  color: rgba(255, 255, 255, 0.6);
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.footer-version {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.85rem !important;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  
+  /* Show mobile routes panel on mobile */
+  .mobile-routes-panel {
+    display: block !important;
+  }
+  
+  /* Show mobile quick panel on mobile */
+  .mobile-quick-panel {
+    display: block !important;
+  }
+  .navbar {
+    padding: 1rem;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  .logo {
+    font-size: 1.2rem;
+  }
+  
+  .logo-img {
+    width: 40px;
+    height: 40px;
+  }
+  
+  .main-container {
+    margin-top: 120px;
+    padding: 1rem;
+  }
+  
+  .welcome-section h1 {
+    font-size: 2rem;
+  }
+  
+  .map-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .map-controls {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  /* 2-column grid for bus controls and GPS on mobile */
+  .bus-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  
+  .bus-controls .bus-btn {
+    width: 100%;
+    margin: 0;
+  }
+  
+  .gps-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  
+  .gps-controls button {
+    width: 100%;
+    margin: 0;
+  }
+  
+  /* Larger map for mobile devices */
+  #map {
+    height: 600px; /* Increased from 400px to 600px */
+  }
+  
+  .bus-info-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  
+  .info-card {
+    padding: 1rem;
+  }
+  
+  /* Hide desktop route options on mobile (use mobile panel instead) */
+  .route-options {
+    display: none !important;
+  }
+  
+  .card-icon {
+    width: 45px;
+    height: 45px;
+    font-size: 1.1rem;
+  }
+  
+  .bus-header-card {
+    padding: 1.2rem;
+  }
+  
+  .modal {
+    padding: 1rem;
+  }
+  
+  .modal-content {
+    padding: 1.5rem;
+  }
+  
+  /* Footer responsive */
+  .app-footer {
+    padding: 2rem 1rem 1rem;
+  }
+  
+  .footer-content {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  
+  .footer-section {
+    text-align: center;
+  }
+  
+  .footer-links a {
+    justify-content: center;
+  }
+  
+  .btn-logout {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .navbar {
+    padding: 0.5rem;
+  }
+  
+  #authButtons {
+    flex-direction: column;
+    width: 100%;
+  }
+  
+  /* Keep 2-column grid for very small screens */
+  .bus-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  
+  .bus-btn {
+    justify-content: center;
+    padding: 0.75rem 0.5rem;
+    font-size: 0.9rem;
+  }
+  
+  .gps-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  
+  .gps-btn,
+  .my-location-btn,
+  .clear-routes-btn,
+  .google-maps-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  
+  .gps-btn {
+    justify-content: center;
+  }
+  
+  .my-location-btn {
+    justify-content: center;
+  }
+  
+  .clear-routes-btn {
+    justify-content: center;
+  }
+  
+  .route-options {
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: stretch;
+  }
+  
+  .route-option-btn {
+    justify-content: center;
+    min-height: 50px;
+    padding: 12px 20px;
+    font-size: 1rem;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  
+  .route-option-btn:active {
+    transform: scale(0.95);
+  }
+  
+  .route-option-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+  
+  /* Enhanced route options for mobile */
+  .route-options {
+    padding: 15px;
+    margin-top: 15px;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+  }
+  
+  .route-options-label {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+    text-align: center;
+    color: #333;
+  }
+  
+  /* Mobile Routes Panel */
+  .mobile-routes-panel {
+    display: none; /* Hidden by default on desktop */
+    background: linear-gradient(135deg, #ffb366, #ff9533);
+    padding: 1.5rem;
+    border-radius: 15px;
+    margin: 1rem 0;
+    box-shadow: 0 5px 20px rgba(255, 149, 51, 0.3);
+  }
+  
+  .mobile-routes-header {
+    margin-bottom: 1.5rem;
+  }
+  
+  .routes-title {
+    color: white;
+    font-size: 1.2rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  
+  .mobile-bus-selection,
+  .mobile-route-options {
+    margin-bottom: 1rem;
+  }
+  
+  .selection-label {
+    color: white;
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+    opacity: 0.95;
+  }
+  
+  .mobile-bus-buttons,
+  .mobile-route-buttons {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  
+  .mobile-bus-btn,
+  .mobile-route-btn {
+    flex: 1;
+    min-width: calc(33.333% - 0.5rem);
+    padding: 1rem 0.75rem;
+    background: rgba(255, 255, 255, 0.2);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 12px;
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    backdrop-filter: blur(10px);
+  }
+  
+  .mobile-bus-btn:hover,
+  .mobile-route-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.5);
+    transform: translateY(-2px);
+  }
+  
+  .mobile-bus-btn.active,
+  .mobile-route-btn.active {
+    background: rgba(255, 255, 255, 0.95);
+    color: #ff9533;
+    border-color: white;
+    transform: scale(1.05);
+  }
+  
+  .mobile-bus-btn:disabled,
+  .mobile-route-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  
+  .mobile-bus-btn i,
+  .mobile-route-btn i {
+    font-size: 1.3rem;
+  }
+  
+  .mobile-route-buttons .mobile-route-btn {
+    min-width: calc(50% - 0.375rem);
+  }
+
+  /* Mobile Quick Access Panel */
+  .mobile-quick-panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(135deg, #ffb366, #ff9533);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.3);
+    z-index: 2000;
+    transform: translateY(100%);
+    transition: transform 0.3s ease;
+  }
+  
+  .mobile-quick-panel.show {
+    transform: translateY(0);
+  }
+  
+  .quick-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    font-weight: 600;
+  }
+  
+  .close-quick-panel {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    color: white;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  
+  .close-quick-panel:hover {
+    background: rgba(255, 255, 255, 0.3);
+    transform: scale(1.1);
+  }
+  
+  .quick-panel-content {
+    padding: 1rem 1.5rem 1.5rem;
+  }
+  
+  .quick-panel-info {
+    color: rgba(255, 255, 255, 0.9);
+    margin-bottom: 1rem;
+    text-align: center;
+    font-size: 0.9rem;
+  }
+  
+  .quick-route-buttons {
+    display: flex;
+    gap: 1rem;
+  }
+  
+  .quick-route-btn {
+    flex: 1;
+    padding: 1rem;
+    background: rgba(255, 255, 255, 0.2);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 15px;
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    backdrop-filter: blur(10px);
+  }
+  
+  .quick-route-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.5);
+    transform: translateY(-2px);
+  }
+  
+  .quick-route-btn.active {
+    background: rgba(255, 255, 255, 0.9);
+    color: #ff9533;
+    border-color: white;
+  }
+  
+  .quick-route-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  
+  .quick-route-btn i {
+    font-size: 1.5rem;
+  }
+  
+  /* Mobile tracking optimizations */
+  .gps-btn.active {
+    animation: pulseGPS 2s infinite;
+  }
+  
+  @keyframes pulseGPS {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+  }
+  
+  /* Mobile-specific route visualization */
+  .route-info-panel {
+    max-height: 40vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  
+  /* Mobile notifications positioning */
+  .notification {
+    top: 10px;
+    right: 10px;
+    left: 10px;
+    right: 10px;
+    max-width: none;
+    text-align: center;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  }
+
+  /* Larger touch targets for mobile */
+  .bus-btn, .gps-btn, .route-option-btn {
+    min-height: 50px;
+    font-size: 1rem;
+  }
+  
+  .bus-btn .route-toggle {
+    padding: 8px 10px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  
+  /* Mobile-specific map controls */
+  .mapboxgl-ctrl-group {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3) !important;
+  }
+  
+  .mapboxgl-ctrl-group button {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  
+  /* Even larger map for very small mobile devices */
+  #map {
+    height: 650px; /* Increased from 300px to 650px for better visibility */
+  }
+  
+  /* Adjust map section padding for better space utilization */
+  .map-section {
+    padding: 1rem;
+  }
+  
+  /* Make bus details section more compact on small screens */
+  .bus-details {
+    padding: 1rem;
+  }
+  
+  .bus-info-grid {
+    gap: 1rem;
+  }
+  
+  .bus-section {
+    gap: 0.8rem;
+  }
+  
+  .info-card {
+    padding: 0.8rem;
+    gap: 0.8rem;
+  }
+  
+  .card-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 1rem;
+  }
+  
+  .card-content h4 {
+    font-size: 0.9rem;
+  }
+  
+  .eta-value {
+    font-size: 1.2rem;
+  }
+  
+  .distance-value {
+    font-size: 1.1rem;
+  }
+  
+  /* Route info panel adjustments for mobile */
+  .route-info-panel {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    margin-top: 1rem;
+    max-width: 100%;
+  }
+  
+  .route-toggle {
+    display: none; /* Hide route toggle icons on very small screens */
+  }
+}
+</style>
+</head>
+<body>
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="logo">
+      <img src="./IMG_5596.JPG" alt="UIU Logo" class="logo-img">
+      <span>UIU Shuttle Tracker</span>
+    </div>
+  </nav>
+
+  <!-- Main Container -->
+  <div class="main-container">
+    <!-- Authentication Section (shown when not authenticated) -->
+    <div id="authSection">
+      <div class="welcome-section">
+        <h1><i class="fas fa-map-marked-alt"></i> UIU Shuttle Live Tracker</h1>
+        <p>Welcome to the UIU Shuttle Live Tracking System. Enter the access password to view real-time bus locations and detailed tracking information.</p>
+        <div style="margin-top: 2rem;">
+          <button class="btn btn-primary" onclick="showPasswordModal()" style="font-size: 1.1rem; padding: 15px 30px;">
+            <i class="fas fa-lock"></i>
+            Enter Access Code
+          </button>
+        </div>
+        <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(255, 255, 255, 0.1); border-radius: 10px; color: rgba(255, 255, 255, 0.8);">
+          <p style="margin: 0; font-size: 0.9rem;">
+            <i class="fas fa-info-circle"></i>
+            This system provides real-time tracking of UIU shuttle buses with live GPS coordinates and route information.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Map Container (shown when authenticated) -->
+    <div id="mapContainer" style="display: none;">
+      <!-- Map Section -->
+      <div class="map-section">
+        <div id="liveLatLngBanner" style="display:none;margin:8px 0 12px 0;padding:10px 14px;border-radius:8px;background:#eef6ff;border:1px solid #cfe4ff;color:#0b5ed7;font-weight:500;">
+          <i class="fas fa-location-dot"></i>
+          <span>Bus 2: </span>
+          <span id="bannerLat">--</span>, <span id="bannerLng">--</span>
+        </div>
+        <div class="map-header">
+          <h2 class="map-title">
+            <i class="fas fa-map"></i>
+            Live Bus Tracking
+          </h2>
+          <div class="map-controls">
+            <div class="bus-controls">
+              <button class="bus-btn active" id="btn-bus1" onclick="selectBus('bus1')">
+                <i class="fas fa-bus"></i>
+                Bus 1
+                <span class="route-toggle" onclick="selectBusForRoute('bus1', event)" title="Toggle route display">
+                  <i class="fas fa-route"></i>
+                </span>
+              </button>
+              <button class="bus-btn" id="btn-bus2" onclick="selectBus('bus2')">
+                <i class="fas fa-bus"></i>
+                Bus 2
+                <span class="route-toggle" onclick="selectBusForRoute('bus2', event)" title="Toggle route display">
+                  <i class="fas fa-route"></i>
+                </span>
+              </button>
+              <button class="bus-btn" id="btn-bus3" onclick="selectBus('bus3')">
+                <i class="fas fa-bus"></i>
+                Bus 3
+                <span class="route-toggle" onclick="selectBusForRoute('bus3', event)" title="Toggle route display">
+                  <i class="fas fa-route"></i>
+                </span>
+              </button>
+            </div>
+            <div class="gps-controls">
+              <button class="gps-btn" id="gpsButton" onclick="requestLocationPermission()">
+                <i class="fas fa-map-marker-alt" id="gpsIcon"></i>
+                <span id="gpsText">Enable GPS</span>
+              </button>
+              <button class="my-location-btn" id="myLocationButton" onclick="centerOnMyLocation()" style="display: none;">
+                <i class="fas fa-crosshairs"></i>
+                <span>My Location</span>
+              </button>
+              <button class="clear-routes-btn" id="clearRoutesButton" onclick="clearAllRoutesAndSelection()" style="display: none;">
+                <i class="fas fa-times"></i>
+                <span>Clear Routes</span>
+              </button>
+              <button class="google-maps-btn" id="googleMapsButton" onclick="openInGoogleMaps()" style="display: none;">
+                <i class="fab fa-google"></i>
+                <span>Open in Google Maps</span>
+              </button>
+            </div>
+            <div class="route-options" id="routeOptions" style="display: none;">
+              <span class="route-options-label">Show Routes:</span>
+              <button class="route-option-btn" id="userRouteButton" onclick="toggleUserRoutes()" disabled>
+                <i class="fas fa-user"></i>
+                <span>To My Location</span>
+              </button>
+              <button class="route-option-btn" id="campusRouteButton" onclick="toggleCampusRoutes()">
+                <i class="fas fa-university"></i>
+                <span>To UIU Campus</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="map"></div>
+        
+        <!-- Route Information Panel -->
+        <div id="routeInfo" class="route-info-panel" style="display: none;">
+          <!-- Route information will be populated here -->
+        </div>
+        
+        <!-- Mobile Show Routes Panel -->
+        <div id="mobileRoutesPanel" class="mobile-routes-panel">
+          <div class="mobile-routes-header">
+            <span class="routes-title"><i class="fas fa-route"></i> Show Routes:</span>
+          </div>
+          
+          <!-- Bus Selection for Routes -->
+          <div class="mobile-bus-selection">
+            <p class="selection-label">Select Bus for Tracking:</p>
+            <div class="mobile-bus-buttons">
+              <button class="mobile-bus-btn" id="mobileBus1Btn" onclick="selectMobileBusForRoute('bus1')">
+                <i class="fas fa-bus"></i>
+                <span>Bus 1</span>
+              </button>
+              <button class="mobile-bus-btn" id="mobileBus2Btn" onclick="selectMobileBusForRoute('bus2')">
+                <i class="fas fa-bus"></i>
+                <span>Bus 2</span>
+              </button>
+              <button class="mobile-bus-btn" id="mobileBus3Btn" onclick="selectMobileBusForRoute('bus3')">
+                <i class="fas fa-bus"></i>
+                <span>Bus 3</span>
+              </button>
+            </div>
+          </div>
+          
+          <!-- Route Options -->
+          <div class="mobile-route-options" id="mobileRouteOptions" style="display: none;">
+            <p class="selection-label">Show Route:</p>
+            <div class="mobile-route-buttons">
+              <button class="mobile-route-btn" id="mobileUserRouteBtn" onclick="toggleUserRoutes()">
+                <i class="fas fa-map-marker-alt"></i>
+                <span>To My Location</span>
+              </button>
+              <button class="mobile-route-btn" id="mobileCampusRouteBtn" onclick="toggleCampusRoutes()">
+                <i class="fas fa-university"></i>
+                <span>To UIU Campus</span>
+              </button>
+            </div>
+            
+            <!-- Google Maps Button for Mobile -->
+            <div class="mobile-google-maps" style="margin-top: 1rem;">
+              <button class="mobile-route-btn google-maps-mobile-btn" id="mobileGoogleMapsBtn" onclick="openInGoogleMaps()">
+                <i class="fab fa-google"></i>
+                <span>Open in Google Maps</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bus Details Section -->
+      <div class="bus-details">
+        <h2 class="details-header">
+          <i class="fas fa-info-circle"></i>
+          Bus Information
+        </h2>
+        <div class="bus-info-grid">
+          <!-- Bus 1 Cards -->
+          <div class="bus-section">
+            <div class="bus-header-card">
+              <h3>
+                <i class="fas fa-bus"></i>
+                Bus 1
+              </h3>
+              <span class="status inactive" id="bus1Status">Inactive</span>
+            </div>
+            
+            <div class="info-card eta-card">
+              <div class="card-icon">
+                <i class="fas fa-clock"></i>
+              </div>
+              <div class="card-content">
+                <h4>ETA to UIU Campus</h4>
+                <div class="eta-value" id="bus1ETA">-- min</div>
+                <div class="eta-details">
+                  <span id="bus1Distance">-- km</span> • 
+                  <span id="bus1Traffic">Unknown</span> traffic
+                </div>
+              </div>
+            </div>
+            
+            <div class="info-card distance-card">
+              <div class="card-icon">
+                <i class="fas fa-location-arrow"></i>
+              </div>
+              <div class="card-content">
+                <h4>Distance from You</h4>
+                <div class="distance-value" id="bus1UserDistance">GPS needed</div>
+                <div class="distance-note">Enable GPS for live tracking</div>
+              </div>
+            </div>
+            
+            <div class="info-card location-card">
+              <div class="card-icon">
+                <i class="fas fa-map-marker-alt"></i>
+              </div>
+              <div class="card-content">
+                <h4>Current Location</h4>
+                <div class="coords" id="bus1Coords">No location data</div>
+              </div>
+            </div>
+            
+            <div class="info-card route-card">
+              <div class="card-icon">
+                <i class="fas fa-route"></i>
+              </div>
+              <div class="card-content">
+                <h4>Route Information</h4>
+                <div class="route-info">UIU Campus ↔ Dhanmondi</div>
+                <div class="capacity-info">
+                  <i class="fas fa-users"></i> 40 passengers
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Bus 1 Cards -->
+          <div class="bus-section">
+            <div class="bus-header-card">
+              <h3>
+                <i class="fas fa-bus"></i>
+                Bus 1
+              </h3>
+              <span class="status inactive" id="bus1Status">Inactive</span>
+            </div>
+            
+            <div class="info-card eta-card">
+              <div class="card-icon">
+                <i class="fas fa-clock"></i>
+              </div>
+              <div class="card-content">
+                <h4>ETA to UIU Campus</h4>
+                <p id="bus1ETA">--:--</p>
+              </div>
+            </div>
+            
+            <div class="info-card location-card">
+              <div class="card-icon">
+                <i class="fas fa-map-marker-alt"></i>
+              </div>
+              <div class="card-content">
+                <h4>Current Location</h4>
+                <p id="bus1Location">Unknown</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Bus 2 Cards -->
+          <div class="bus-section">
+            <div class="bus-header-card">
+              <h3>
+                <i class="fas fa-bus"></i>
+                Bus 2
+              </h3>
+              <span class="status inactive" id="bus2Status">Inactive</span>
+            </div>
+            
+            <div class="info-card eta-card">
+              <div class="card-icon">
+                <i class="fas fa-clock"></i>
+              </div>
+              <div class="card-content">
+                <h4>ETA to UIU Campus</h4>
+                <p id="bus2ETA">--:--</p>
+              </div>
+            </div>
+            
+            <div class="info-card location-card">
+              <div class="card-icon">
+                <i class="fas fa-map-marker-alt"></i>
+              </div>
+              <div class="card-content">
+                <h4>Current Location</h4>
+                <p id="bus2Location">Unknown</p>
+              </div>
+            </div>
+                <div class="eta-value" id="bus2ETA">-- min</div>
+                <div class="eta-details">
+                  <span id="bus2Distance">-- km</span> • 
+                  <span id="bus2Traffic">Unknown</span> traffic
+                </div>
+              </div>
+            </div>
+            
+            <div class="info-card distance-card">
+              <div class="card-icon">
+                <i class="fas fa-location-arrow"></i>
+              </div>
+              <div class="card-content">
+                <h4>Distance from You</h4>
+                <div class="distance-value" id="bus2UserDistance">GPS needed</div>
+                <div class="distance-note">Enable GPS for live tracking</div>
+              </div>
+            </div>
+            
+            <div class="info-card location-card">
+              <div class="card-icon">
+                <i class="fas fa-map-marker-alt"></i>
+              </div>
+              <div class="card-content">
+                <h4>Current Location</h4>
+                <div class="coords" id="bus2Coords">No location data</div>
+              </div>
+            </div>
+            
+            <div class="info-card route-card">
+              <div class="card-icon">
+                <i class="fas fa-route"></i>
+              </div>
+              <div class="card-content">
+                <h4>Route Information</h4>
+                <div class="route-info">UIU Campus ↔ Uttara</div>
+                <div class="capacity-info">
+                  <i class="fas fa-users"></i> 45 passengers
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Bus 3 Cards -->
+          <div class="bus-section">
+            <div class="bus-header-card">
+              <h3>
+                <i class="fas fa-bus"></i>
+                Bus 3
+              </h3>
+              <span class="status inactive" id="bus3Status">Inactive</span>
+            </div>
+            
+            <div class="info-card eta-card">
+              <div class="card-icon">
+                <i class="fas fa-clock"></i>
+              </div>
+              <div class="card-content">
+                <h4>ETA to UIU Campus</h4>
+                <div class="eta-value" id="bus3ETA">-- min</div>
+                <div class="eta-details">
+                  <span id="bus3Distance">-- km</span> • 
+                  <span id="bus3Traffic">Unknown</span> traffic
+                </div>
+              </div>
+            </div>
+            
+            <div class="info-card distance-card">
+              <div class="card-icon">
+                <i class="fas fa-location-arrow"></i>
+              </div>
+              <div class="card-content">
+                <h4>Distance from You</h4>
+                <div class="distance-value" id="bus3UserDistance">GPS needed</div>
+                <div class="distance-note">Enable GPS for live tracking</div>
+              </div>
+            </div>
+            
+            <div class="info-card location-card">
+              <div class="card-icon">
+                <i class="fas fa-map-marker-alt"></i>
+              </div>
+              <div class="card-content">
+                <h4>Current Location</h4>
+                <div class="coords" id="bus3Coords">No location data</div>
+              </div>
+            </div>
+            
+            <div class="info-card route-card">
+              <div class="card-icon">
+                <i class="fas fa-route"></i>
+              </div>
+              <div class="card-content">
+                <h4>Route Information</h4>
+                <div class="route-info">UIU Campus ↔ Gulshan</div>
+                <div class="capacity-info">
+                  <i class="fas fa-users"></i> 35 passengers
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer id="appFooter" class="app-footer" style="display: none;">
+    <div class="footer-content">
+      <div class="footer-section">
+        <h4><i class="fas fa-info-circle"></i> About</h4>
+        <p>UIU Shuttle Live Tracker - Real-time bus tracking system for United International University</p>
+      </div>
+      
+      <div class="footer-section">
+        <h4><i class="fas fa-link"></i> Quick Links</h4>
+        <ul class="footer-links">
+          <li><a href="#" onclick="scrollToTop()"><i class="fas fa-arrow-up"></i> Back to Top</a></li>
+          <li><a href="#" onclick="centerOnMyLocation()"><i class="fas fa-crosshairs"></i> My Location</a></li>
+        </ul>
+      </div>
+      
+      <div class="footer-section">
+        <h4><i class="fas fa-cog"></i> Account</h4>
+        <button class="btn btn-logout" onclick="logout()">
+          <i class="fas fa-sign-out-alt"></i>
+          Logout
+        </button>
+      </div>
+    </div>
+    
+    <div class="footer-bottom">
+      <p>&copy; 2025 UIU Shuttle Tracker. All rights reserved.</p>
+      <p class="footer-version">Version 2.0 | <i class="fas fa-code"></i> Built with ❤️ by Mahin Hasan Upol</p>
+    </div>
+  </footer>
+
+  <!-- Password Modal -->
+  <div id="passwordModal" class="modal">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal()">&times;</span>
+      
+      <div style="text-align: center;">
+        <h2 style="margin-bottom: 1rem; color: #333;">
+          <i class="fas fa-key"></i>
+          Access Control
+        </h2>
+        <p style="color: #666; margin-bottom: 2rem;">Enter the access password to view the live tracking system</p>
+        
+        <div class="form-group">
+          <label for="passwordInput">Access Password:</label>
+          <input type="password" id="passwordInput" placeholder="Enter access password" style="text-align: center; font-size: 1.1rem;" required>
+        </div>
+        
+        <button class="btn btn-primary" onclick="checkPassword()" style="width: 100%; font-size: 1.1rem;">
+          <i class="fas fa-unlock"></i>
+          Access System
+        </button>
+        
+        <div style="margin-top: 1.5rem; padding: 1rem; background: #f8f9fa; border-radius: 8px; font-size: 0.9rem; color: #666;">
+          <i class="fas fa-shield-alt"></i>
+          This system is protected for authorized access only.
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
